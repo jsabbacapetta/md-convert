@@ -17,7 +17,7 @@ import pymupdf as fitz
 
 from .. import macvision
 from ..assets import Asset, dedupe, filter_significant
-from ..mdclean import rewrap, strip_page_numbers, strip_repeated_lines
+from ..mdclean import rewrap, strip_leading_title, strip_page_numbers, strip_repeated_lines
 from ..util import truncate
 from .base import LANG_NAME, ConversionError, Context, ConvertResult, detect_lang
 
@@ -195,7 +195,7 @@ def convert_slides(doc: fitz.Document, ctx: Context, result: ConvertResult) -> s
         heading = f"## Slide {pno}" + (f" — {truncate(title, 70)}" if title else "")
         # il titolo e' gia' nell'heading: ripeterlo nel corpo raddoppia il testo nei chunk
         if title:
-            text = "\n".join(lines[lines.index(title) + 1:] if title in lines else lines).strip()
+            text = strip_leading_title(text, title)
         body = [text] if text else []
 
         # Slide povera di testo = slide grafica: il contenuto sta nell'immagine.
@@ -204,7 +204,8 @@ def convert_slides(doc: fitz.Document, ctx: Context, result: ConvertResult) -> s
             answer = ctx.llm.vision(prompt, [pix.tobytes("png")])
             if answer:
                 described += 1
-                body = [answer.strip()]
+                # il VLM ripete il titolo della slide, che e' gia' nell'heading
+                body = [strip_leading_title(answer.strip(), title)]
 
         sections.append(heading + "\n\n" + ("\n\n".join(body) if body else "*(slide senza contenuto testuale)*"))
 
@@ -279,7 +280,10 @@ def convert(path: Path, ctx: Context) -> ConvertResult:
                 "date": (info.get("creationDate") or "").strip() or None,
             },
         )
-        result.assets = extract_images(doc, ctx) if prof.kind != "slides" else []
+        # Solo i PDF-documento hanno figure distinguibili dal testo. In una scansione
+        # l'"immagine" e' la pagina intera: descriverla duplica l'OCR e costa una
+        # chiamata VLM per pagina. Nelle slide il visivo lo rende gia' convert_slides.
+        result.assets = extract_images(doc, ctx) if prof.kind == "document" else []
 
         if prof.kind == "scanned":
             result.markdown = convert_scanned(doc, ctx, result)

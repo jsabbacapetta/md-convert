@@ -2,4 +2,11 @@
 .venv/
 __pycache__/
 *.pyc
+*.egg-info/
 .pytest_cache/
+.DS_Store
+
+# Copie duplicate generate da iCloud Drive su ~/Documents: senza questo finiscono
+# nei commit, e dentro .git arrivano a rompere i ref (refs/heads/main 2).
+* 2.*
+* 3.*

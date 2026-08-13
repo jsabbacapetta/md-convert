@@ -24,6 +24,48 @@ HEADERS_EXTRA = {
 }
 
 
+def extract_json(raw: str) -> dict | None:
+    """Primo oggetto JSON completo dentro la risposta, ignorando quel che lo circonda."""
+    text = raw.strip()
+    if text.startswith("```"):
+        parts = text.split("```")
+        if len(parts) > 1:
+            text = parts[1].removeprefix("json").strip()
+
+    try:
+        parsed = json.loads(text)
+        return parsed if isinstance(parsed, dict) else None
+    except json.JSONDecodeError:
+        pass
+
+    start = text.find("{")
+    if start < 0:
+        return None
+    depth, in_string, escaped = 0, False, False
+    for i, char in enumerate(text[start:], start):
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+            continue
+        if char == '"':
+            in_string = True
+        elif char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                try:
+                    parsed = json.loads(text[start : i + 1])
+                    return parsed if isinstance(parsed, dict) else None
+                except json.JSONDecodeError:
+                    return None
+    return None
+
+
 class LLM:
     def __init__(self, cfg: LLMConfig):
         self.cfg = cfg
@@ -86,16 +128,23 @@ class LLM:
             }
         )
 
-    def json(self, prompt: str, *, system: str | None = None, model: str | None = None) -> dict | None:
-        raw = self.text(prompt, system=system, model=model, json_mode=True)
-        if not raw:
-            return None
-        raw = raw.strip()
-        if raw.startswith("```"):  # alcuni modelli incorniciano comunque il JSON
-            raw = raw.split("```")[1].removeprefix("json").strip()
-        try:
-            parsed = json.loads(raw)
-            return parsed if isinstance(parsed, dict) else None
-        except json.JSONDecodeError:
-            log.warning("risposta LLM non e' JSON valido, la scarto")
-            return None
+    def json(self, prompt: str, *, system: str | None = None, model: str | None = None,
+             attempts: int = 2) -> dict | None:
+        """JSON con estrazione tollerante e un secondo tentativo.
+
+        Anche in json_mode capita che il modello incornici la risposta o ci
+        appiccichi del testo attorno: succede di rado ma abbastanza da lasciare
+        note senza titolo ne' tag, e senza traccia del perche'.
+        """
+        for attempt in range(1, attempts + 1):
+            raw = self.text(prompt, system=system, model=model, json_mode=True, max_tokens=3000)
+            if not raw:
+                return None
+            parsed = extract_json(raw)
+            if parsed is not None:
+                return parsed
+            log.warning(
+                "risposta LLM non e' JSON valido (tentativo %d/%d): %r",
+                attempt, attempts, raw[:300],
+            )
+        return None

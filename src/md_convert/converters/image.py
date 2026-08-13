@@ -7,6 +7,7 @@ sono informazioni diverse e vale la pena tenerle entrambe, separate.
 from __future__ import annotations
 
 import logging
+import re
 from pathlib import Path
 
 from .. import macvision
@@ -26,6 +27,18 @@ Regole:
 - Se contiene uno schema o un grafico, descrivi elementi, relazioni e valori chiave.
 - Niente preamboli e niente commenti sullo stile.
 - Non racchiudere la risposta in un blocco di codice."""
+
+
+def _mostly_contained(ocr_text: str, description: str, threshold: float = 0.7) -> bool:
+    """Il VLM di solito trascrive gia' il testo che vede: ripeterlo con l'OCR
+    raddoppia lo stesso contenuto negli embedding senza aggiungere nulla."""
+    if not description:
+        return False
+    words = [w for w in re.findall(r"\w+", ocr_text.lower()) if len(w) > 2]
+    if not words:
+        return True
+    seen = set(re.findall(r"\w+", description.lower()))
+    return sum(w in seen for w in words) / len(words) >= threshold
 
 
 def convert(path: Path, ctx: Context) -> ConvertResult:
@@ -48,13 +61,13 @@ def convert(path: Path, ctx: Context) -> ConvertResult:
     from .office import _image_size
 
     w, h = _image_size(data)
-    asset = Asset(rel_path=f"assets/{path.name}", data=data, width=w, height=h, significant=True,
-                  description=description or None)
+    asset = Asset(rel_path=f"assets/{path.name}", data=data, width=w, height=h,
+                  description=description or None, is_source=True)
 
     parts = []
     if description:
         parts.append(description)
-    if ocr_text and ocr_text not in description:
+    if ocr_text and not _mostly_contained(ocr_text, description):
         parts.append("## Testo riconosciuto\n\n" + ocr_text)
     parts.append(f"![]({asset.rel_path})")
 

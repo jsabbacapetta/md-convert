@@ -41,6 +41,9 @@ class Asset:
     caption: str | None = None
     description: str | None = None
     significant: bool = True
+    # L'immagine E' il documento (converter `image`): il suo contenuto sta gia' nel
+    # corpo della nota, quindi non va ne' ridescritta ne' resa una seconda volta.
+    is_source: bool = False
     digest: str = ""
 
     def __post_init__(self) -> None:
@@ -110,7 +113,7 @@ def describe_all(assets: list[Asset], llm: LLM, cfg: dict, *, context: str, lang
     prompt = DESCRIBE_PROMPT.format(lang=lang, context=context)
 
     for a in assets:
-        if not a.significant or not a.data or described >= budget:
+        if not a.significant or a.is_source or not a.data or described >= budget:
             continue
         answer = llm.vision(prompt, [a.data])
         if not answer:

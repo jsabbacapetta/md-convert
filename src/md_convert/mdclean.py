@@ -20,6 +20,26 @@ TABLE_ROW_RE = re.compile(r"^\s*\|.*\|\s*$")
 SENTENCE_END_RE = re.compile(r"(?<=[.!?…])\s+(?=[A-ZÀ-Ü“\"«])")
 
 
+def strip_leading_title(text: str, title: str) -> str:
+    """Toglie la prima riga se ripete il titolo gia' presente nell'heading.
+
+    Serve sia al testo estratto dalla slide sia alla resa del VLM, che quasi sempre
+    riapre con il titolo: lasciarlo raddoppia le stesse parole dentro il chunk.
+    """
+    def _key(s: str) -> str:
+        return re.sub(r"[^\w]+", "", s.lstrip("#* ").lower())
+
+    target = _key(title)
+    if not target:
+        return text.strip()
+    lines = text.splitlines()
+    for i, line in enumerate(lines):
+        if not line.strip():
+            continue
+        return "\n".join(lines[i + 1:]).strip() if _key(line) == target else text.strip()
+    return text.strip()
+
+
 HARD_WRAP_STOP = ("#", "-", "*", ">", "|", "`", "1.", "2.", "3.", "4.", "5.", "6.", "7.", "8.", "9.")
 
 
@@ -210,7 +230,7 @@ def replace_images(md: str, assets: list[Asset]) -> str:
         if asset is None:
             alt = (m.group("alt") or "").strip()
             return f"> **Immagine:** {alt}" if alt else ""
-        if not asset.significant:
+        if not asset.significant or asset.is_source:
             return ""
         pieces = []
         if asset.caption:
