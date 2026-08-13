@@ -1,0 +1,89 @@
+# Configurazione non segreta di md-convert. I segreti (OPENROUTER_API_KEY) stanno in .env.
+# Override per macchina: ~/.config/md-convert/config.toml (fusione superficiale per sezione).
+
+[paths]
+# Output fedele: un .md ad alta fedelta' + assets/, uno per documento convertito.
+out_dir = "~/Documents/md-convert/out"
+# Vault Obsidian indicizzato dalla kb-pipeline.
+vault_path = "~/Library/Mobile Documents/iCloud~md~obsidian/Documents/ZettelKasten"
+# Cartella di atterraggio delle note LLM-ready (deve stare in vault.include di kb-pipeline).
+vault_folder = "01 - Inbox"
+
+[state]
+db_path = "~/.local/state/md-convert/state.db"
+
+[watch]
+# Cartella di drop sorvegliata da launchd. Volutamente fuori da ~/Documents:
+# li' iCloud lascia segnaposto .icloud e copie duplicate dei file in transito.
+folder = "~/md-convert-inbox"
+# Dopo la conversione l'originale si sposta qui, in sottocartelle AAAA-MM.
+processed_subdir = "_convertiti"
+# I falliti finiscono qui, con accanto un .errore.txt: non spariscono in silenzio.
+failed_subdir = "_falliti"
+# Un file e' pronto solo se fermo da questi secondi: evita di convertire download a meta'.
+settle_seconds = 8
+# Quanto la passata aspetta i file ancora in arrivo prima di chiudere. Senza questa
+# attesa un file depositato a passata iniziata resterebbe fermo fino al giro successivo.
+max_settle_wait = 120
+recursive = false
+# Tetto di file per esecuzione, 0 = nessun tetto. Serve se svuoti una cartella
+# grande dentro il watch e non vuoi che parta tutto l'arricchimento cloud insieme.
+max_files_per_run = 0
+notify = true
+
+[llm]
+enabled = true
+base_url = "https://openrouter.ai/api/v1"
+# Volume: descrizioni immagini, abstract, tag. Economico e con finestra ampia.
+text_model = "google/gemini-2.5-flash"
+vision_model = "google/gemini-2.5-flash"
+# Casi difficili: OCR di recupero su pagine che l'OCR locale non regge.
+hard_model = "anthropic/claude-sonnet-4.5"
+timeout_s = 180
+max_retries = 3
+
+[ocr]
+# Vision.framework di macOS: gratuito, locale, ottimo su IT/EN.
+languages = ["it-IT", "en-US"]
+render_dpi = 220
+# Sotto questa soglia di caratteri estraibili per pagina il PDF e' considerato scansionato.
+scanned_threshold_chars = 120
+# Sotto questa resa dell'OCR locale si passa al VLM cloud.
+vlm_fallback_chars = 80
+
+[images]
+extract = true
+describe = true
+# Filtri "immagine significativa": sotto queste soglie e' decorazione.
+min_side_px = 180
+min_area_ratio = 0.03
+# Un'immagine identica ripetuta su almeno questa frazione di pagine e' un logo.
+repeat_ratio_decorative = 0.3
+max_described_per_doc = 40
+
+[slides]
+# I PDF di slide vengono resi una sezione per slide.
+enabled = true
+# Slide con meno testo di cosi' vengono descritte dal VLM (sono grafiche).
+describe_below_chars = 350
+
+[audio]
+model = "mlx-community/whisper-large-v3-turbo"
+# Un heading di timestamp ogni ~N caratteri di trascritto.
+block_chars = 1200
+
+[markdown]
+# Allineati a [chunking] di kb-pipeline: oltre max_chars il chunker fa hard split
+# a caratteri, quindi tabelle e paragrafi vanno spezzati prima, in modo sensato.
+max_chars = 2400
+target_chars = 1500
+
+[enrich]
+abstract = true
+tags = true
+topics = true
+max_tags = 6
+max_topics = 5
+# Un topic generato che somiglia a una nota gia' esistente viene agganciato a quella,
+# per non riempire Neo4j di nodi quasi-duplicati.
+topic_match_cutoff = 0.85
