@@ -74,8 +74,45 @@ Opzioni principali:
 | `--config PATH` | `config.toml` alternativo |
 
 Ogni sorgente e' identificata dallo sha256 del contenuto: un rilancio salta i file
-gia' convertiti, un file modificato viene riconvertito. Gli originali non vengono
-mai spostati ne' toccati.
+gia' convertiti, un file modificato viene riconvertito. Da CLI gli originali non
+vengono mai spostati ne' toccati; l'unica eccezione e' la cartella di drop qui sotto,
+dove archiviare l'originale e' il comportamento voluto.
+
+## Cartella di drop
+
+```bash
+./scripts/install-watch.sh
+```
+
+Da quel momento tutto cio' che cade in `~/md-convert-inbox` viene convertito da solo.
+L'originale finisce in `_convertiti/AAAA-MM/`, i falliti in `_falliti/` con accanto un
+`.errore.txt` che dice cosa e' andato storto. L'arricchimento cloud e' attivo come nella CLI.
+
+L'agent `launchd` scatta su evento (`WatchPaths`) e, come rete di sicurezza, ogni 15 minuti:
+`WatchPaths` ogni tanto perde eventi (file arrivati a macchina addormentata, scritture
+atomiche, sync). Tre accorgimenti tengono in piedi la cosa:
+
+- un file toccato da meno di `settle_seconds` non viene preso: sarebbe un download a meta';
+- se durante la passata ci sono file ancora in arrivo, la passata li **aspetta** fino a
+  `max_settle_wait`, invece di lasciarli fermi fino al giro successivo;
+- un lock non bloccante fa uscire subito le invocazioni sovrapposte, che con `WatchPaths`
+  arrivano a raffica.
+
+Latenza tipica dal drop alla nota nel vault: una ventina di secondi.
+
+```bash
+tail -f ~/Library/Logs/md-convert-watch.log
+```
+
+```bash
+launchctl bootout gui/$UID/com.jack.md-convert-watch   # per fermarlo
+```
+
+Una passata a mano, senza launchd:
+
+```bash
+md-convert watch
+```
 
 ## Motori
 
@@ -151,8 +188,12 @@ uv run pytest -q
 
 - Con `--no-llm` (o senza chiave) tutto funziona in locale: si perdono descrizioni delle
   immagini, abstract, tag e topic, e l'OCR non ha rete di recupero sulle pagine difficili.
+- Quanto costa un documento, in chiamate: **una** per l'arricchimento (titolo, abstract, tag,
+  topic), **una per figura significativa**, **una per slide** nei PDF di sole slide, **una per
+  pagina illeggibile** nelle scansioni. Le pagine di una scansione non vengono descritte come
+  immagini: sarebbe una chiamata per pagina per riscrivere quello che l'OCR ha gia' letto.
+  Con `[images] max_described_per_doc` e `[watch] max_files_per_run` metti un tetto.
 - Gli `assets/` restano fuori dal vault: lo scanner di `kb-pipeline` indicizza solo `.md` e
   il vault e' su iCloud, dove non ha senso far sincronizzare le immagini estratte.
 - Se compare `ModuleNotFoundError: No module named 'md_convert'`, l'ambiente e' finito
   dentro iCloud: rieseguire `scripts/setup.sh`.
-# md-convert

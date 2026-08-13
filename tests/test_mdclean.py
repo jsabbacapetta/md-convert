@@ -99,6 +99,14 @@ def test_normalize_headings_keeps_hierarchy_contiguous():
     assert "## A" in out and "### B" in out and "#### C" in out
 
 
+def test_strip_leading_title_removes_the_repeated_heading():
+    from md_convert.mdclean import strip_leading_title
+
+    assert strip_leading_title("Il problema\n- punto uno", "Il problema") == "- punto uno"
+    assert strip_leading_title("## Il problema\n\n- punto uno", "Il problema") == "- punto uno"
+    assert strip_leading_title("Altro testo\n- punto", "Il problema") == "Altro testo\n- punto"
+
+
 def test_replace_images_uses_description():
     asset = Asset(rel_path="assets/a.png", data=b"x", description="Grafico della crescita")
     out = replace_images("prima\n\n![](assets/a.png)\n\ndopo", [asset])
